@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Оплата заказа</title>
+<style>
+  :root{
+    --bg:#0f172a; --surface:#1e293b; --surface-2:#0b1220; --text:#f1f5f9; --muted:#94a3b8;
+    --border:#334155; --primary:#4f46e5; --success:#16a34a; --danger:#dc2626; --green:#a3e635;
+    --radius:24px; --shadow:0 20px 50px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100vh;overflow:hidden}
+  body{
+    font-family:'Inter',system-ui,-apple-system,sans-serif;
+    background:var(--bg);color:var(--text);display:flex;flex-direction:column;
+    font-size:16px;align-items:center;justify-content:center;
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;transition:.2s}
+  input{font-family:inherit;font-size:32px}
+
+  .card{
+    background:var(--surface);border-radius:var(--radius);
+    padding:32px 24px;max-width:420px;width:90%;
+    box-shadow:var(--shadow);text-align:center;
+    border:1px solid var(--border);position:relative;
+    animation:pop .35s cubic-bezier(.2,.9,.3,1.1);
+  }
+  @keyframes pop{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+
+  .logo{
+    width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#4f46e5,#7c3aed);
+    display:flex;align-items:center;justify-content:center;
+    font-size:30px;margin:0 auto 16px;
+    box-shadow:0 10px 30px rgba(79,70,229,.4);
+  }
+  h1{font-size:22px;margin:0 0 6px;font-weight:700;letter-spacing:-.02em}
+  .shop{color:var(--muted);font-size:15px;margin:0 0 22px;font-weight:600}
+  .amount{font-size:46px;font-weight:800;color:var(--primary);margin:8px 0 20px;letter-spacing:-.03em}
+  .amount small{font-size:20px;font-weight:600;opacity:.7}
+
+  .btn{
+    width:100%;padding:16px;border-radius:16px;
+    background:var(--primary);color:#fff;font-weight:700;font-size:17px;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    margin-bottom:12px;
+  }
+  .btn:hover{filter:brightness(1.1)}
+  .btn:active{transform:scale(.98)}
+  .btn:disabled{opacity:.6;cursor:not-allowed}
+  .btn.green{background:var(--green);color:#1a1d29;box-shadow:0 8px 24px rgba(163,230,53,.3)}
+  .btn.ghost{background:var(--surface-2);color:var(--text);border:1.5px solid var(--border)}
+
+  /* ЭКРАНЫ */
+  .screen{display:none;flex-direction:column;align-items:center;width:100%}
+  .screen.active{display:flex}
+
+  /* ЛИЦО */
+  .face-box{
+    width:240px;height:240px;border-radius:50%;
+    background:var(--surface-2);position:relative;
+    overflow:hidden;border:4px solid var(--surface-2);
+    box-shadow:0 0 0 4px var(--primary);
+    margin:20px auto;
+  }
+  .face-box video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .scan-line{
+    position:absolute;top:0;left:0;right:0;height:4px;
+    background:linear-gradient(90deg, transparent, var(--green), transparent);
+    box-shadow:0 0 20px var(--green);
+    animation:scan 2s ease-in-out infinite;z-index:2;
+  }
+  @keyframes scan{0%,100%{top:0}50%{top:100%}}
+  .face-overlay{
+    position:absolute;inset:0;border-radius:50%;
+    background:radial-gradient(circle, transparent 60%, rgba(0,0,0,0.4) 100%);
+    pointer-events:none;z-index:1;
+  }
+
+  /* КОД */
+  .pin-input{
+    width:100%;padding:20px;border:2px solid var(--border);
+    border-radius:16px;background:var(--surface-2);color:var(--text);
+    text-align:center;font-size:32px;letter-spacing:12px;
+    outline:none;margin:20px 0;font-weight:800;
+  }
+  .pin-input:focus{border-color:var(--primary);box-shadow:0 0 0 4px rgba(79,70,229,.2)}
+
+  /* УСПЕХ / ОШИБКА */
+  .status-ico{font-size:80px;margin:16px 0;animation:pop 0.4s}
+  .status-title{font-size:24px;font-weight:800;margin-bottom:8px}
+  .status-sub{font-size:15px;color:var(--muted);margin-bottom:20px}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <!-- ЭКРАН 1: ВЫБОР СПОСОБА -->
+  <div id="screen-pay" class="screen active">
+    <div class="logo">💳</div>
+    <h1>Оплата заказа</h1>
+    <p class="shop" id="shopName">Магазин</p>
+    <div class="amount" id="amountDisplay">— <small>₽</small></div>
+    
+    <button class="btn green" onclick="startFace()">😊 Оплатить лицом</button>
+    <button class="btn ghost" onclick="showPin()">⌨️ Оплатить кодом</button>
+  </div>
+
+  <!-- ЭКРАН 2: ЛИЦО -->
+  <div id="screen-face" class="screen">
+    <h1>Сканирование лица</h1>
+    <p class="shop" style="margin-bottom:0">Посмотрите в камеру и улыбнитесь</p>
+    <div class="face-box">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="face-overlay"></div>
+      <div class="scan-line"></div>
+    </div>
+    <div id="faceStatus" style="color:var(--green);font-weight:700;margin-bottom:20px">Поиск лица...</div>
+    <button class="btn ghost" onclick="cancelFace()">Отмена</button>
+  </div>
+
+  <!-- ЭКРАН 3: КОД -->
+  <div id="screen-pin" class="screen">
+    <h1>Введите код</h1>
+    <p class="shop">Любые 3 цифры для подтверждения</p>
+    <input id="pinInput" class="pin-input" maxlength="3" inputmode="numeric" placeholder="•••">
+    <button class="btn" onclick="confirmPin()">Подтвердить</button>
+    <button class="btn ghost" onclick="showScreen('pay')">Отмена</button>
+  </div>
+
+  <!-- ЭКРАН 4: УСПЕХ -->
+  <div id="screen-success" class="screen">
+    <div class="status-ico">✅</div>
+    <div class="status-title">Оплачено</div>
+    <div class="status-sub">Спасибо! Вернитесь на кассу.</div>
+    <div class="amount" id="successAmount">— <small>₽</small></div>
+  </div>
+
+  <!-- ЭКРАН 5: ОШИБКА -->
+  <div id="screen-error" class="screen">
+    <div class="status-ico">❌</div>
+    <div class="status-title">Ошибка</div>
+    <div class="status-sub" id="errMsg">Заказ не найден</div>
+    <button class="btn ghost" onclick="location.reload()">Обновить</button>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, get, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const firebaseConfig = { apiKey: "AIzaSyAyzXUbPvnS-4_9Zm8k7mQRQctKwqySUc4", authDomain: "bank-ed55d.firebaseapp.com", databaseURL: "https://bank-ed55d-default-rtdb.firebaseio.com", projectId: "bank-ed55d", storageBucket: "bank-ed55d.firebasestorage.app", messagingSenderId: "1014013360833", appId: "1:1014013360833:web:660b0ea7f1d304268ab240" };
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const ROOT = "smartcash";
+
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n||0).toLocaleString("ru-RU");
+
+let sessionId = null;
+let currentAmount = 0;
+let isPaid = false;
+let stream = null;
+
+const params = new URLSearchParams(location.search);
+const sessionParam = params.get("session");
+const amountParam = params.get("amount");
+const shopParam = params.get("shop");
+
+async function init() {
+  if(sessionParam) {
+    try {
+      const snap = await get(ref(db, ROOT + "/sessions/" + sessionParam));
+      if(!snap.exists()) return showError("Заказ не найден");
+      const data = snap.val();
+      if(data.status === "paid") return showSuccess(data.amount);
+
+      sessionId = sessionParam;
+      currentAmount = data.amount;
+      $("shopName").textContent = data.shopName || "Магазин";
+      $("amountDisplay").innerHTML = fmt(currentAmount) + " <small>₽</small>";
+    } catch(e) { showError("Ошибка: " + e.message); }
+  } else if(amountParam) {
+    currentAmount = Number(amountParam);
+    $("shopName").textContent = shopParam || "Оплата";
+    $("amountDisplay").innerHTML = fmt(currentAmount) + " <small>₽</small>";
+  } else {
+    showError("В ссылке нет суммы.");
+  }
+}
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $('screen-' + name).classList.add('active');
+}
+
+// --- ЛИЦО (КАМЕРА) ---
+window.startFace = async () => {
+  showScreen('face');
+  $("faceStatus").textContent = "Загрузка камеры...";
+  
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+    $("video").srcObject = stream;
+    $("faceStatus").textContent = "Поиск лица...";
+    
+    // Имитация сканирования
+    setTimeout(() => {
+      $("faceStatus").textContent = "Распознавание...";
+      setTimeout(async () => {
+        $("faceStatus").textContent = "Успешно распознано!";
+        stopCamera();
+        await processPayment("face");
+      }, 2000);
+    }, 1500);
+  } catch(e) {
+    $("faceStatus").textContent = "Камера недоступна. Используйте код.";
+  }
+};
+
+window.cancelFace = () => { stopCamera(); showScreen('pay'); };
+
+function stopCamera() {
+  if(stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+
+// --- КОД ---
+window.showPin = () => { showScreen('pin'); $("pinInput").value = ""; setTimeout(()=>$("pinInput").focus(), 100); };
+window.confirmPin = async () => {
+  if($("pinInput").value.length !== 3) {
+    $("pinInput").style.borderColor = "var(--danger)";
+    setTimeout(() => $("pinInput").style.borderColor = "", 500);
+    return;
+  }
+  await processPayment("pin");
+};
+
+// --- ПРОЦЕСС ОПЛАТЫ ---
+async function processPayment(method) {
+  if(isPaid) return;
+  isPaid = true;
+  try {
+    if(sessionId) {
+      await update(ref(db, ROOT + "/sessions/" + sessionId), { status: "paid", method, paidAt: Date.now() });
+    }
+    // Запись в общий лог (необязательно)
+    await update(ref(db, ROOT + "/payments/" + Date.now()), { amount: currentAmount, status: "paid", method, timestamp: Date.now() });
+    showSuccess(currentAmount);
+  } catch(e) {
+    isPaid = false;
+    showError("Ошибка оплаты: " + e.message);
+  }
+}
+
+function showSuccess(amount) {
+  stopCamera();
+  showScreen('success');
+  $("successAmount").innerHTML = fmt(amount) + " <small>₽</small>";
+}
+
+function showError(msg) {
+  stopCamera();
+  showScreen('error');
+  $("errMsg").textContent = msg;
+}
+
+init();
+</script>
+</body>
+</html>
